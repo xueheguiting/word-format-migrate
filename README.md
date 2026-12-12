@@ -42,6 +42,27 @@ python cli.py extract 文档.docx --table-format xlsx --vision
 没有无图注图片、或没有勾选时，模型完全不加载。
 如果 18080 上已有在运行的服务，则直接复用、不重复加载。
 
+### 模型路径要按机器改
+
+`vision.py` 顶部三行是**本机路径**，换台电脑必须先改成自己的：
+
+```python
+DEFAULT_EXE    = r"D:\千问\runtime\llama\llama-server.exe"
+DEFAULT_MODEL  = r"D:\千问\models\Qwen3.5-4B-Q8_0.gguf"
+DEFAULT_MMPROJ = r"D:\千问\models\mmproj-4B-F16.gguf"   # 必须和主模型配套
+```
+
+三个注意点：
+
+1. **`mmproj` 必须和主模型配套**。用 9B 的 `mmproj-F16.gguf` 配 4B 会直接报
+   `mismatch between text model (n_embd = 2560) and mmproj (n_embd = 4096)`，服务起不来。
+2. 只用**支持图片输入**的模型（Qwen3.5 系列带视觉塔）。纯文本模型（如 Qwen3-4B-2507）不行。
+3. 也可以在代码里改成 `os.environ.get("DSH_VISION_EXE", ...)` 之类，按需覆盖。
+
+启动参数固定为 `-ngl 99 -c 8192 -np 1 --no-mmproj-offload --reasoning-budget 0`：
+视觉塔留在 CPU、单槽、关闭思考，这是 8 GB 显卡上验证过的组合。
+显存不足 5.2 GB 时 `VisionSession` 会打印警告但仍尝试启动。
+
 ## 与原件的关系
 
 - 原件是 PyInstaller 打包的同一套 python-docx/lxml 逻辑，本项目是它的可读源码版；

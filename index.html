@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Word 格式迁移工具</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #e3e6ea;
+    --text: #1f2328;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-soft: #eff4ff;
+    --ok: #15803d;
+    --err: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 20px 64px;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.6 "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 20px; margin-bottom: 16px;
+  }
+  .drop {
+    border: 2px dashed var(--line); border-radius: 12px; padding: 28px;
+    text-align: center; color: var(--muted); cursor: pointer;
+    transition: .15s; background: #fafbfc;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .file { margin-top: 12px; font-size: 14px; }
+  .file b { color: var(--ok); }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tab {
+    padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line);
+    background: #fff; cursor: pointer; font-size: 14px;
+  }
+  .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pane { display: none; }
+  .pane.on { display: block; }
+  label.row { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 14px; }
+  input[type=text], textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 8px; font: inherit; background: #fff;
+  }
+  textarea { min-height: 180px; resize: vertical; font-family: Consolas, monospace; font-size: 13px; }
+  button.go {
+    margin-top: 12px; padding: 10px 22px; border: 0; border-radius: 8px;
+    background: var(--accent); color: #fff; font-size: 15px; cursor: pointer;
+  }
+  button.go:disabled { background: #9aa4b2; cursor: not-allowed; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: left; }
+  th { background: #fafbfc; font-weight: 600; }
+  .result { margin-top: 16px; }
+  .msg { padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+  .msg.ok { background: #eefdf3; color: var(--ok); }
+  .msg.err { background: #fdeeee; color: var(--err); }
+  .dl { display: inline-block; margin-top: 10px; padding: 8px 16px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); text-decoration: none; font-weight: 600; }
+  .kv { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0; font-size: 13px; }
+  .kv span { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Word 格式迁移工具</h1>
+  <div class="sub">纯本地运行 · 文档不上传 · 只支持 .docx</div>
+
+  <div class="card">
+    <div id="drop" class="drop">
+      把模板或待处理文档拖到这里，或点击选择
+      <div class="hint">支持 .docx；老式 .doc 请先在 Word 里另存为 .docx</div>
+    </div>
+    <input id="picker" type="file" accept=".docx" hidden>
+    <div id="fileInfo" class="file"></div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <div class="tab on" data-pane="analyze">分析模板</div>
+      <div class="tab" data-pane="blank">生成空白文档</div>
+      <div class="tab" data-pane="fill">套内容成稿</div>
+      <div class="tab" data-pane="extract">提取图表公式</div>
+    </div>
+
+    <div class="pane on" id="pane-analyze">
+      <div class="hint">读取模板里的段落样式、字体、字号、页边距，看清模板到底定义了什么。</div>
+      <button class="go" data-run="analyze">开始分析</button>
+    </div>
+
+    <div class="pane" id="pane-blank">
+      <label class="row"><input type="checkbox" id="skeleton" checked> 插入示例段落（标题 / 一级标题 / 正文）</label>
+      <label class="row"><input type="checkbox" id="clearHF"> 清空页眉页脚（默认保留，页码通常在这里）</label>
+      <div class="hint">生成的文档正文为空，但「正文 / 标题 1 / 标题 2…」样式已经套好模板格式。</div>
+      <button class="go" data-run="blank">生成空白文档</button>
+    </div>
+
+    <div class="pane" id="pane-fill">
+      <input type="text" id="title" placeholder="文章标题（可选）">
+      <div class="hint" style="margin:10px 0 6px">正文内容，Markdown 格式：# 一级标题，## 二级标题，- 列表</div>
+      <textarea id="md" placeholder="# 第一章 概述&#10;&#10;这是正文段落。&#10;&#10;## 1.1 背景&#10;&#10;- 要点一&#10;- 要点二"></textarea>
+      <div class="hint">也可以选择一个 .md 文件直接载入。</div>
+      <input id="mdfile" type="file" accept=".md,.txt" hidden>
+      <button class="go" id="loadMd" style="background:#4b5563">载入 .md 文件</button>
+      <button class="go" data-run="fill">生成成稿</button>
+    </div>
+
+    <div class="pane" id="pane-extract">
+      <div class="hint">提取文档里的图片、表格、公式。图片和表格按「图 1 / 表 1」这类图注命名，结果打包成 zip。</div>
+      <div style="margin:14px 0 6px;font-size:14px">表格导出格式</div>
+      <label class="row"><input type="radio" name="fmt" value="xlsx" checked> xlsx（推荐，保留合并单元格）</label>
+      <label class="row"><input type="radio" name="fmt" value="docx"> docx（保留原表格式、表内图片和公式）</label>
+      <label class="row"><input type="radio" name="fmt" value="csv"> csv（纯文本，最轻）</label>
+      <button class="go" data-run="extract">开始提取</button>
+    </div>
+
+    <div id="result" class="result"></div>
+  </div>
+</div>
+
+<script>
+const drop = document.getElementById('drop');
+const picker = document.getElementById('picker');
+const fileInfo = document.getElementById('fileInfo');
+const result = document.getElementById('result');
+let uploaded = null;
+
+drop.addEventListener('click', () => picker.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  if (e.dataTransfer.files.length) upload(e.dataTransfer.files[0]);
+});
+picker.addEventListener('change', () => { if (picker.files.length) upload(picker.files[0]); });
+
+async function upload(file) {
+  if (!file.name.toLowerCase().endsWith('.docx')) {
+    show('err', '只支持 .docx 文件');
+    return;
+  }
+  fileInfo.innerHTML = `正在读取 <b>${file.name}</b> …`;
+  try {
+    const res = await fetch('/upload', {
+      method: 'POST',
+      headers: { 'X-Filename': encodeURIComponent(file.name) },
+      body: file
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '上传失败');
+    uploaded = data.file;
+    fileInfo.innerHTML = `已选择：<b>${data.name}</b>（${(data.size/1024).toFixed(0)} KB）`;
+    result.innerHTML = '';
+  } catch (err) {
+    fileInfo.innerHTML = '';
+    show('err', err.message);
+  }
+}
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
+    document.querySelectorAll('.pane').forEach(p => p.classList.remove('on'));
+    tab.classList.add('on');
+    document.getElementById('pane-' + tab.dataset.pane).classList.add('on');
+    result.innerHTML = '';
+  });
+});
+
+document.getElementById('loadMd').addEventListener('click', () => document.getElementById('mdfile').click());
+document.getElementById('mdfile').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  document.getElementById('md').value = await f.text();
+});
+
+document.querySelectorAll('button[data-run]').forEach(btn => {
+  btn.addEventListener('click', () => run(btn.dataset.run, btn));
+});
+
+function show(kind, text) {
+  result.innerHTML = `<div class="msg ${kind}">${text}</div>`;
+}
+
+async function run(task, btn) {
+  if (!uploaded) { show('err', '请先选择一份 .docx 文档'); return; }
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '处理中…';
+  try {
+    const payload = { task, file: uploaded };
+    if (task === 'blank') {
+      payload.skeleton = document.getElementById('skeleton').checked;
+      payload.clearHeaderFooter = document.getElementById('clearHF').checked;
+    }
+    if (task === 'fill') {
+      payload.title = document.getElementById('title').value;
+      payload.markdown = document.getElementById('md').value;
+      if (!payload.markdown.trim()) throw new Error('正文内容为空');
+    }
+    if (task === 'extract') {
+      const picked = document.querySelector('input[name=fmt]:checked');
+      payload.tableFormat = picked ? picked.value : 'xlsx';
+    }
+    const res = await fetch('/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || '处理失败');
+    render(task, data);
+  } catch (err) {
+    show('err', err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+function render(task, data) {
+  if (task === 'analyze') {
+    const d = data.data;
+    const info = d.概况 || {};
+    const kv = Object.entries(info).map(([k, v]) => `<div><span>${k}：</span>${typeof v === 'object' ? JSON.stringify(v) : v}</div>`).join('');
+    const styles = d.样式 || [];
+    const rows = styles.map(s => `<tr><td>${s.名称}</td><td>${s.类型}</td><td>${s.字体 || '-'}</td><td>${s.字号 || '-'}</td><td>${s.加粗 === null ? '-' : (s.加粗 ? '是' : '')}</td><td>${s.对齐 || '-'}</td></tr>`).join('');
+    const used = (d.实际用到的样式 || []).join('、') || '（无）';
+    result.innerHTML = `<div class="kv">${kv}</div>
+      <div class="hint">模板中实际用到的样式：${used}</div>
+      ${data.report ? `<a class="dl" href="/file?name=${encodeURIComponent(data.report)}">下载格式报告 ${data.report}</a>` : ''}
+      <table><thead><tr><th>样式名</th><th>类型</th><th>字体</th><th>字号</th><th>加粗</th><th>对齐</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return;
+  }
+  const link = `/file?name=${encodeURIComponent(data.file)}`;
+  let extra = '';
+  if (task === 'fill' && data.missing && data.missing.length) {
+    extra = `<div class="msg err" style="margin-top:10px">模板里缺少这些样式，已用近似格式替代：${data.missing.join('、')}</div>`;
+  }
+  if (task === 'extract') {
+    const rows = (data.manifest || []).map(m => `<tr><td>${m[0]}</td><td>${m[1]}</td><td>${m[2]}</td><td>${m[3]}</td></tr>`).join('');
+    extra = `<div class="hint">共提取 ${data.count} 项</div>
+      ${rows ? `<table><thead><tr><th>文件名</th><th>类型</th><th>来源标注</th><th>备注</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+      ${(data.warnings || []).map(w => `<div class="hint" style="margin-top:8px">· ${w}</div>`).join('')}`;
+  }
+  result.innerHTML = `<div class="msg ok">处理完成</div>
+    <a class="dl" href="${link}">下载 ${data.file}</a>${extra}`;
+}
+</script>
+</body>
+</html>

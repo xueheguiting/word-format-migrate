@@ -119,6 +119,10 @@
       <label class="row"><input type="radio" name="fmt" value="xlsx" checked> xlsx（推荐，保留合并单元格）</label>
       <label class="row"><input type="radio" name="fmt" value="docx"> docx（保留原表格式、表内图片和公式）</label>
       <label class="row"><input type="radio" name="fmt" value="csv"> csv（纯文本，最轻）</label>
+      <label class="row" style="margin-top:14px">
+        <input type="checkbox" id="vision"> 用本地视觉模型给无图注的图片自动命名
+      </label>
+      <div class="hint">勾选后才会加载模型，处理完立即停止并释放显存；没有无图注图片时不加载。</div>
       <button class="go" data-run="extract">开始提取</button>
     </div>
 
@@ -209,6 +213,7 @@ async function run(task, btn) {
     if (task === 'extract') {
       const picked = document.querySelector('input[name=fmt]:checked');
       payload.tableFormat = picked ? picked.value : 'xlsx';
+      payload.vision = document.getElementById('vision').checked;
     }
     const res = await fetch('/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

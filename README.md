@@ -1,20 +1,20 @@
 # Word 格式迁移工具（本地版）
 
-把 Word 模板的格式迁移到新文档：生成空白格式文档、Markdown 套模板成稿、提取图表公式。
+一比一复刻 [Word格式迁移工具_便携版]，并加了一个可选能力：**用本地千问视觉模型给没有图注的图片自动命名**。
 
-纯本地运行，文档不上传，无外部服务依赖。
+纯本地运行，文档不上传。
 
 ## 启动
 
 双击 `启动.bat`，浏览器打开 <http://127.0.0.1:8765>。
 
-命令行：
+命令行同样可用：
 
 ```powershell
 python cli.py analyze 模板.docx
 python cli.py blank   模板.docx -o 新文档.docx --skeleton
 python cli.py fill    模板.docx 内容.md -o 新文章.docx --title "文章标题"
-python cli.py extract 文档.docx --table-format xlsx
+python cli.py extract 文档.docx --table-format xlsx --vision
 ```
 
 ## 四个功能
@@ -26,42 +26,37 @@ python cli.py extract 文档.docx --table-format xlsx
 | 套内容成稿 | Markdown（`#`→标题 1/2/3，`-`→列表段落）套模板样式生成文章 |
 | 提取图表公式 | 图片、表格（xlsx / docx / csv）、公式（OMML→可编辑 docx），打包 zip + 清单 CSV |
 
-命名规则：图片按「图 1 …」、表格按「表 1 …」、子图按「主图注-子图注」；没有图注时退回「图1」「表1」。
+命名规则与原件一致：图片按「图 1 …」、表格按「表 1 …」、子图按「主图注-子图注」；
+没有图注时退回「图1」「表1」。
 
-## 依赖
+## 视觉模型：按需加载，用完释放
 
-- Python 3.10+
-- `python-docx`（必需）
-- `openpyxl`（只有导出 xlsx 时需要）
+勾选「用本地视觉模型给无图注的图片自动命名」时才会：
 
-```powershell
-pip install python-docx openpyxl
-```
+1. 启动 `llama-server`（Qwen3.5-4B + mmproj，端口 18099）
+2. 逐张判断图片内容，生成不超过 20 字的描述用于文件名
+3. **立刻终止进程**，确认端口释放、显存归还
 
-## 分支
+实测：加载 8 秒，单张判断 4 秒，显存 1783 → 6496 → 1783 MiB。
 
-- **main**（当前）：纯文档处理，不依赖任何模型。
-- **vision**：额外支持用本地视觉模型给「没有图注的图片」自动生成文件名，模型按需加载、用完立刻释放显存。
+没有无图注图片、或没有勾选时，模型完全不加载。
+如果 18080 上已有在运行的服务，则直接复用、不重复加载。
 
-视觉版见 `git checkout vision`。
+## 与原件的关系
 
-## 实现要点
-
-- 样式复制靠「打开模板再清空正文」，`styles.xml`、页眉页脚、节设置原样保留；
-- 表格和公式导出用「打开原文档 → 只留目标元素 → 另存」，关系（表内图片、OMML）不会断链；
-- 图注/表注按段落就近匹配，支持子图合并。
+- 原件是 PyInstaller 打包的同一套 python-docx/lxml 逻辑，本项目是它的可读源码版；
+- 表格导出 docx 采用「打开原文档 → 只留目标表格 → 另存」，因此表内图片和公式不会丢；
+- 未实现原件里的「图注在文本框内也能识别」，文本框中的图注仍可能取不到。
 
 ## 目录
 
 ```
-├─ app.py        网页服务
-├─ core.py       四个功能的核心实现
-├─ cli.py        命令行
-├─ index.html    前端
-├─ inbox/        上传的临时文档
-└─ out/          产物
+docmigrate/
+├─ app.py            网页服务
+├─ core.py           四个功能的核心实现
+├─ vision.py         按需加载的视觉会话
+├─ cli.py            命令行
+├─ index.html        前端
+├─ inbox/            上传的临时文档
+└─ out/              产物
 ```
-
-## License
-
-MIT
